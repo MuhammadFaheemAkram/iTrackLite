@@ -48,7 +48,7 @@ struct DebugDashboardView: View {
 
     private var phaseBanner: some View {
         Label(
-            "Phase 1 · SDK foundation. Stats are placeholders until Phase 5.",
+            "Phase 2 · Events now persist to the SwiftData queue as pending. Live stats arrive in Phase 5.",
             systemImage: "info.circle"
         )
         .font(.footnote)
