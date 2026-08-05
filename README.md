@@ -8,18 +8,18 @@ A production-inspired iOS **analytics SDK**, delivered as a local **Swift Packag
 
 ## Status
 
-Built in strict phases. **Phases 1–2 are complete.**
+Built in strict phases. **Phases 1–3 are complete.**
 
 | Phase | Focus | State |
 |------|-------|-------|
 | 1 | SDK foundation: package + sample app wiring, public API skeleton | ✅ Done |
 | 2 | Event storage layer (SwiftData + actor queue) | ✅ Done |
-| 3 | Analytics processing pipeline (batching, upload) | ⏳ Planned |
+| 3 | Analytics processing pipeline (batching, upload) | ✅ Done |
 | 4 | Retry + background upload | ⏳ Planned |
 | 5 | Debug dashboard + SDK features | ⏳ Planned |
 | 6 | Documentation & CI | ⏳ Planned |
 
-As of Phase 2, `track()` builds an event with the current user id and **persists it to a durable SwiftData queue as `pending`** — via an actor-isolated store coordinated by an actor-based manager. Batching, upload, and retry arrive in later phases behind the same public API.
+As of Phase 3, `track()` persists an event as `pending`, and `flush()` uploads pending events **in batches** through a protocol-based (fake) backend, moving each batch `pending → sending → sent` on success or `→ failed` (with the retry counter armed) on failure. Retry timing, background scheduling, and offline handling arrive in Phase 4 behind the same public API.
 
 ---
 
@@ -146,6 +146,7 @@ The durable event queue (added in Phase 2) uses **SwiftData** with the SDK's own
 
 - [`docs/PHASE_1_SUMMARY.md`](docs/PHASE_1_SUMMARY.md) — Phase 1 walkthrough and learning notes.
 - [`docs/PHASE_2_SUMMARY.md`](docs/PHASE_2_SUMMARY.md) — Phase 2: the event storage layer.
+- [`docs/PHASE_3_SUMMARY.md`](docs/PHASE_3_SUMMARY.md) — Phase 3: the analytics processing pipeline.
 
 Further design docs (`SDK_DESIGN.md`, `EVENT_PIPELINE.md`, `RETRY_STRATEGY.md`, `ARCHITECTURE.md`, testing and learning notes) are finalized in Phase 6.
 

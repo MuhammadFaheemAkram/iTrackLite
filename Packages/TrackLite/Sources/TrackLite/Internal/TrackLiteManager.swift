@@ -17,11 +17,22 @@ actor TrackLiteManager {
 
     private let config: TrackLiteConfig
     private let repository: any EventRepository
+    private let uploadManager: UploadManager
     private var userId: String?
 
-    init(config: TrackLiteConfig, repository: any EventRepository) {
+    init(
+        config: TrackLiteConfig,
+        repository: any EventRepository,
+        service: any AnalyticsService
+    ) {
         self.config = config
         self.repository = repository
+        self.uploadManager = UploadManager(
+            repository: repository,
+            service: service,
+            batchSize: config.batchSize,
+            debugMode: config.debugMode
+        )
     }
 
     // MARK: - Identity
@@ -63,6 +74,14 @@ actor TrackLiteManager {
                 enabled: config.debugMode
             )
         }
+    }
+
+    // MARK: - Upload
+
+    /// Triggers an immediate upload run of any pending events.
+    @discardableResult
+    func flush() async -> UploadOutcome {
+        await uploadManager.upload()
     }
 
     // MARK: - Queue reads (dashboard / diagnostics)

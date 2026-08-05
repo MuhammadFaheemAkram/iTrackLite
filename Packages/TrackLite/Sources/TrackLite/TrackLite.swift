@@ -47,7 +47,8 @@ public enum TrackLite {
         do {
             let container = try ModelContainer.trackLite()
             let store = EventStore(modelContainer: container)
-            let manager = TrackLiteManager(config: config, repository: store)
+            let service = FakeAnalyticsService(debugMode: config.debugMode)
+            let manager = TrackLiteManager(config: config, repository: store, service: service)
             state.withLock {
                 $0.manager = manager
                 $0.debugMode = config.debugMode
@@ -99,10 +100,11 @@ public enum TrackLite {
     }
 
     /// Requests an immediate upload of any pending events.
+    ///
+    /// Enqueued on the serial chain so it runs after any pending `track` calls,
+    /// guaranteeing those events are persisted before the upload reads the queue.
     public static func flush() {
-        // The upload pipeline is wired up in Phase 3.
-        let debug = state.withLock { $0.debugMode }
-        TrackLiteLog.debug("flush requested (no-op until Phase 3)", enabled: debug)
+        enqueue { _ = await $0.flush() }
     }
 
     // MARK: - Serial dispatch

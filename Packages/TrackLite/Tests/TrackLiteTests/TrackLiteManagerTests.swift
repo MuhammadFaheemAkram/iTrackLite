@@ -13,11 +13,13 @@ import Testing
 struct TrackLiteManagerTests {
 
     private func makeManager(
-        repository: any EventRepository
+        repository: any EventRepository,
+        service: any AnalyticsService = RecordingAnalyticsService()
     ) -> TrackLiteManager {
         TrackLiteManager(
             config: TrackLiteConfig(apiKey: "demo_key"),
-            repository: repository
+            repository: repository,
+            service: service
         )
     }
 
@@ -73,5 +75,23 @@ struct TrackLiteManagerTests {
         let counts = await manager.statusCounts()
         #expect(counts[.pending] == 10)
         #expect(await manager.pendingEvents().count == 10)
+    }
+
+    @Test("flush uploads pending events and marks them sent")
+    func flushDrainsPending() async {
+        let repo = FakeEventRepository()
+        let service = RecordingAnalyticsService()
+        let manager = makeManager(repository: repo, service: service)
+
+        for i in 0..<5 {
+            await manager.track(name: "e\(i)", properties: [:], timestamp: Date())
+        }
+
+        let outcome = await manager.flush()
+
+        #expect(outcome.sent == 5)
+        #expect(await manager.statusCounts()[.sent] == 5)
+        #expect(await manager.statusCounts()[.pending] == 0)
+        #expect(await service.totalReceived == 5)
     }
 }

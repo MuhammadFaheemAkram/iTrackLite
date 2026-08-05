@@ -48,7 +48,7 @@ struct DebugDashboardView: View {
 
     private var phaseBanner: some View {
         Label(
-            "Phase 2 · Events now persist to the SwiftData queue as pending. Live stats arrive in Phase 5.",
+            "Phase 3 · Flush uploads pending events in batches via the fake server (pending → sending → sent/failed). Live stats arrive in Phase 5.",
             systemImage: "info.circle"
         )
         .font(.footnote)

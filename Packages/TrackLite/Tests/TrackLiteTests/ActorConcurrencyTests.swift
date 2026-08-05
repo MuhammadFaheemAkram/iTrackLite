@@ -19,7 +19,8 @@ struct ActorConcurrencyTests {
         let container = try ModelContainer.trackLite(inMemory: true)
         return TrackLiteManager(
             config: TrackLiteConfig(apiKey: "demo_key"),
-            repository: EventStore(modelContainer: container)
+            repository: EventStore(modelContainer: container),
+            service: RecordingAnalyticsService()
         )
     }
 
