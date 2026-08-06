@@ -14,12 +14,15 @@ struct TrackLiteManagerTests {
 
     private func makeManager(
         repository: any EventRepository,
-        service: any AnalyticsService = RecordingAnalyticsService()
+        service: any AnalyticsService = RecordingAnalyticsService(),
+        monitor: any NetworkMonitor = FakeNetworkMonitor()
     ) -> TrackLiteManager {
         TrackLiteManager(
             config: TrackLiteConfig(apiKey: "demo_key"),
             repository: repository,
-            service: service
+            service: service,
+            monitor: monitor,
+            policy: BackoffPolicy()
         )
     }
 

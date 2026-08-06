@@ -17,6 +17,19 @@ struct StoredEvent: Sendable, Identifiable, Equatable {
     let event: TrackLiteEvent
     let status: EventStatus
     let retryCount: Int
+    let lastAttemptAt: Date?
 
     var id: UUID { event.id }
+
+    init(
+        event: TrackLiteEvent,
+        status: EventStatus,
+        retryCount: Int,
+        lastAttemptAt: Date? = nil
+    ) {
+        self.event = event
+        self.status = status
+        self.retryCount = retryCount
+        self.lastAttemptAt = lastAttemptAt
+    }
 }

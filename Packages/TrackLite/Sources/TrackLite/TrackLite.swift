@@ -34,6 +34,8 @@ public enum TrackLite {
     private struct Runtime {
         var manager: TrackLiteManager?
         var debugMode = false
+        /// Cached flush interval (seconds) for background scheduling.
+        var flushIntervalSeconds: TimeInterval = 900
         /// Tail of the serial task chain used to preserve call ordering.
         var tail: Task<Void, Never>?
     }
@@ -48,12 +50,22 @@ public enum TrackLite {
             let container = try ModelContainer.trackLite()
             let store = EventStore(modelContainer: container)
             let service = FakeAnalyticsService(debugMode: config.debugMode)
-            let manager = TrackLiteManager(config: config, repository: store, service: service)
+            let monitor = NWPathNetworkMonitor()
+            let policy = BackoffPolicy(base: .seconds(60), maxRetryCount: config.maxRetryCount)
+            let manager = TrackLiteManager(
+                config: config,
+                repository: store,
+                service: service,
+                monitor: monitor,
+                policy: policy
+            )
             state.withLock {
                 $0.manager = manager
                 $0.debugMode = config.debugMode
+                $0.flushIntervalSeconds = config.flushInterval.timeInterval
                 $0.tail = nil
             }
+            Task { await manager.startMonitoring() }
             TrackLiteLog.debug(
                 "initialized (apiKey: \(config.apiKey), batchSize: \(config.batchSize))",
                 enabled: config.debugMode
@@ -68,14 +80,36 @@ public enum TrackLite {
 
     /// Tears down the SDK, releasing configuration and identity.
     public static func shutdown() {
-        let debug = state.withLock { $0.debugMode }
+        let (debug, manager) = state.withLock { ($0.debugMode, $0.manager) }
+        let stopping = manager
         state.withLock {
             $0.tail?.cancel()
             $0.manager = nil
             $0.tail = nil
             $0.debugMode = false
         }
+        Task { await stopping?.stop() }
         TrackLiteLog.debug("shutdown", enabled: debug)
+    }
+
+    /// Registers periodic background uploads via `BGTaskScheduler`.
+    ///
+    /// Call once at launch, after `initialize`. Requires the host app to permit
+    /// the task identifier and enable background processing (see the SDK's
+    /// `BackgroundUploadScheduler` and the README). A no-op off iOS.
+    public static func registerBackgroundUploads() {
+        #if os(iOS)
+        let (debug, interval) = state.withLock { ($0.debugMode, $0.flushIntervalSeconds) }
+        BackgroundUploadScheduler.register { await TrackLite.runScheduledFlush() }
+        BackgroundUploadScheduler.scheduleNext(after: interval)
+        TrackLiteLog.debug("registered background uploads (interval: \(interval)s)", enabled: debug)
+        #endif
+    }
+
+    /// Entry point invoked by the background task to drain the queue.
+    static func runScheduledFlush() async {
+        guard let manager = state.withLock({ $0.manager }) else { return }
+        _ = await manager.flush()
     }
 
     // MARK: - User identity

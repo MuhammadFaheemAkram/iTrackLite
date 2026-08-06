@@ -32,8 +32,13 @@ final class EventEntity {
     /// `EventStatus.rawValue`; stored as a string for predicate support.
     var statusRaw: String
 
-    /// Number of failed upload attempts so far (drives backoff in Phase 4).
+    /// Number of failed upload attempts so far (drives backoff).
     var retryCount: Int
+
+    /// When the last upload attempt failed; `nil` until the first failure.
+    /// Combined with `retryCount` and the `BackoffPolicy`, it decides when a
+    /// failed event is due for another attempt.
+    var lastAttemptAt: Date?
 
     init(
         id: UUID,
@@ -42,7 +47,8 @@ final class EventEntity {
         userId: String?,
         payload: Data,
         statusRaw: String,
-        retryCount: Int
+        retryCount: Int,
+        lastAttemptAt: Date? = nil
     ) {
         self.id = id
         self.name = name
@@ -51,5 +57,6 @@ final class EventEntity {
         self.payload = payload
         self.statusRaw = statusRaw
         self.retryCount = retryCount
+        self.lastAttemptAt = lastAttemptAt
     }
 }

@@ -21,11 +21,18 @@ protocol EventRepository: Sendable {
     /// Returns up to `limit` pending events, oldest first.
     func pending(limit: Int) async throws -> [TrackLiteEvent]
 
-    /// Sets the status of the given events (e.g. `sending`, `sent`, `failed`).
+    /// Sets the status of the given events (e.g. `sending`, `sent`, `pending`).
     func mark(_ ids: [UUID], as status: EventStatus) async throws
+
+    /// Marks events `failed`, increments their retry counter, and records the
+    /// attempt time — the single atomic bookkeeping step after a failed upload.
+    func markFailed(_ ids: [UUID], attemptedAt date: Date) async throws
 
     /// Increments the retry counter for the given events.
     func incrementRetry(_ ids: [UUID]) async throws
+
+    /// All events currently in the `failed` state, as snapshots (for retry).
+    func failedEvents() async throws -> [StoredEvent]
 
     /// Count of events grouped by status (for the debug dashboard).
     func counts() async throws -> [EventStatus: Int]

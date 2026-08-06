@@ -22,6 +22,10 @@ public struct TrackLiteConfig: Sendable {
     /// How often the SDK attempts a periodic background flush.
     public var flushInterval: Duration
 
+    /// Maximum number of failed attempts before an event stops being retried
+    /// and is kept as a durable dead-letter record.
+    public var maxRetryCount: Int
+
     /// Enables verbose logging useful while integrating the SDK.
     public var debugMode: Bool
 
@@ -29,11 +33,13 @@ public struct TrackLiteConfig: Sendable {
         apiKey: String,
         batchSize: Int = 20,
         flushInterval: Duration = .seconds(900),
+        maxRetryCount: Int = 5,
         debugMode: Bool = false
     ) {
         self.apiKey = apiKey
         self.batchSize = batchSize
         self.flushInterval = flushInterval
+        self.maxRetryCount = maxRetryCount
         self.debugMode = debugMode
     }
 }

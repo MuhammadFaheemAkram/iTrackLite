@@ -32,7 +32,24 @@ actor FakeEventRepository: EventRepository {
     func mark(_ ids: [UUID], as status: EventStatus) async throws {
         for id in ids {
             guard let current = stored[id] else { continue }
-            stored[id] = StoredEvent(event: current.event, status: status, retryCount: current.retryCount)
+            stored[id] = StoredEvent(
+                event: current.event,
+                status: status,
+                retryCount: current.retryCount,
+                lastAttemptAt: current.lastAttemptAt
+            )
+        }
+    }
+
+    func markFailed(_ ids: [UUID], attemptedAt date: Date) async throws {
+        for id in ids {
+            guard let current = stored[id] else { continue }
+            stored[id] = StoredEvent(
+                event: current.event,
+                status: .failed,
+                retryCount: current.retryCount + 1,
+                lastAttemptAt: date
+            )
         }
     }
 
@@ -42,9 +59,16 @@ actor FakeEventRepository: EventRepository {
             stored[id] = StoredEvent(
                 event: current.event,
                 status: current.status,
-                retryCount: current.retryCount + 1
+                retryCount: current.retryCount + 1,
+                lastAttemptAt: current.lastAttemptAt
             )
         }
+    }
+
+    func failedEvents() async throws -> [StoredEvent] {
+        stored.values
+            .filter { $0.status == .failed }
+            .sorted { $0.event.timestamp < $1.event.timestamp }
     }
 
     func counts() async throws -> [EventStatus: Int] {

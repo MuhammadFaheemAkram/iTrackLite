@@ -19,6 +19,9 @@ struct SampleAppApp: App {
                 debugMode: true
             )
         )
+        // Register periodic background uploads (see Info.plist for the permitted
+        // task identifier and the Background processing mode).
+        TrackLite.registerBackgroundUploads()
     }
 
     var body: some Scene {

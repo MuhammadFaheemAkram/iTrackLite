@@ -19,6 +19,7 @@ struct PublicModelsTests {
         #expect(config.apiKey == "demo_key")
         #expect(config.batchSize == 20)
         #expect(config.flushInterval == .seconds(900))
+        #expect(config.maxRetryCount == 5)
         #expect(config.debugMode == false)
     }
 

@@ -18,19 +18,28 @@ actor TrackLiteManager {
     private let config: TrackLiteConfig
     private let repository: any EventRepository
     private let uploadManager: UploadManager
+    private let monitor: any NetworkMonitor
     private var userId: String?
+
+    /// Optimistically assume online until the monitor says otherwise.
+    private var isOnline = true
+    private var monitorTask: Task<Void, Never>?
 
     init(
         config: TrackLiteConfig,
         repository: any EventRepository,
-        service: any AnalyticsService
+        service: any AnalyticsService,
+        monitor: any NetworkMonitor,
+        policy: BackoffPolicy
     ) {
         self.config = config
         self.repository = repository
+        self.monitor = monitor
         self.uploadManager = UploadManager(
             repository: repository,
             service: service,
             batchSize: config.batchSize,
+            policy: policy,
             debugMode: config.debugMode
         )
     }
@@ -76,12 +85,49 @@ actor TrackLiteManager {
         }
     }
 
+    // MARK: - Connectivity
+
+    /// Starts consuming the network monitor's stream. Safe to call once.
+    func startMonitoring() {
+        guard monitorTask == nil else { return }
+        let stream = monitor.isOnline
+        monitorTask = Task { [weak self] in
+            for await online in stream {
+                await self?.setOnline(online)
+            }
+        }
+    }
+
+    /// Cancels network monitoring (used on shutdown).
+    func stop() {
+        monitorTask?.cancel()
+        monitorTask = nil
+    }
+
+    /// Applies a connectivity change. On a transition back to online, the
+    /// pending queue is drained immediately.
+    func setOnline(_ online: Bool) async {
+        let reconnected = online && !isOnline
+        isOnline = online
+        TrackLiteLog.debug("network \(online ? "online" : "offline")", enabled: config.debugMode)
+        if reconnected {
+            _ = await flush()
+        }
+    }
+
     // MARK: - Upload
 
     /// Triggers an immediate upload run of any pending events.
+    ///
+    /// Suppressed while offline: events keep persisting locally and are drained
+    /// when connectivity returns.
     @discardableResult
     func flush() async -> UploadOutcome {
-        await uploadManager.upload()
+        guard isOnline else {
+            TrackLiteLog.debug("flush suppressed — offline", enabled: config.debugMode)
+            return UploadOutcome(skipped: true)
+        }
+        return await uploadManager.upload()
     }
 
     // MARK: - Queue reads (dashboard / diagnostics)

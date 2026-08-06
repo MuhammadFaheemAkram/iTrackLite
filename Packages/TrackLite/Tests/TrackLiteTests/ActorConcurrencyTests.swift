@@ -20,7 +20,9 @@ struct ActorConcurrencyTests {
         return TrackLiteManager(
             config: TrackLiteConfig(apiKey: "demo_key"),
             repository: EventStore(modelContainer: container),
-            service: RecordingAnalyticsService()
+            service: RecordingAnalyticsService(),
+            monitor: FakeNetworkMonitor(),
+            policy: BackoffPolicy()
         )
     }
 

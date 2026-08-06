@@ -30,7 +30,7 @@ struct UploadManagerTests {
         let store = try makeStore()
         try await seed(store, count: 100)
         let service = RecordingAnalyticsService()
-        let manager = UploadManager(repository: store, service: service, batchSize: 20, debugMode: false)
+        let manager = UploadManager(repository: store, service: service, batchSize: 20, policy: BackoffPolicy(), debugMode: false)
 
         let outcome = await manager.upload()
 
@@ -45,7 +45,7 @@ struct UploadManagerTests {
         let store = try makeStore()
         try await seed(store, count: 45)
         let service = RecordingAnalyticsService()
-        let manager = UploadManager(repository: store, service: service, batchSize: 20, debugMode: false)
+        let manager = UploadManager(repository: store, service: service, batchSize: 20, policy: BackoffPolicy(), debugMode: false)
 
         _ = await manager.upload()
 
@@ -60,6 +60,7 @@ struct UploadManagerTests {
             repository: store,
             service: RecordingAnalyticsService(),
             batchSize: 20,
+            policy: BackoffPolicy(),
             debugMode: false
         )
 
@@ -81,6 +82,7 @@ struct UploadManagerTests {
             repository: store,
             service: RecordingAnalyticsService(shouldFail: true),
             batchSize: 20,
+            policy: BackoffPolicy(),
             debugMode: false
         )
 
@@ -100,7 +102,7 @@ struct UploadManagerTests {
         let store = try makeStore()
         try await seed(store, count: 100)
         let service = RecordingAnalyticsService(observing: store)
-        let manager = UploadManager(repository: store, service: service, batchSize: 20, debugMode: false)
+        let manager = UploadManager(repository: store, service: service, batchSize: 20, policy: BackoffPolicy(), debugMode: false)
 
         _ = await manager.upload()
 
@@ -114,7 +116,7 @@ struct UploadManagerTests {
     func emptyQueueIsNoOp() async throws {
         let store = try makeStore()
         let service = RecordingAnalyticsService()
-        let manager = UploadManager(repository: store, service: service, batchSize: 20, debugMode: false)
+        let manager = UploadManager(repository: store, service: service, batchSize: 20, policy: BackoffPolicy(), debugMode: false)
 
         let outcome = await manager.upload()
 
@@ -128,7 +130,7 @@ struct UploadManagerTests {
         try await seed(store, count: 60)
         // A delay opens a reentrancy window during the network call.
         let service = RecordingAnalyticsService(delay: .milliseconds(50))
-        let manager = UploadManager(repository: store, service: service, batchSize: 20, debugMode: false)
+        let manager = UploadManager(repository: store, service: service, batchSize: 20, policy: BackoffPolicy(), debugMode: false)
 
         async let first = manager.upload()
         async let second = manager.upload()

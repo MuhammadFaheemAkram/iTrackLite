@@ -65,7 +65,8 @@ enum EventMapper {
         StoredEvent(
             event: domain(from: entity),
             status: EventStatus(rawValue: entity.statusRaw) ?? .pending,
-            retryCount: entity.retryCount
+            retryCount: entity.retryCount,
+            lastAttemptAt: entity.lastAttemptAt
         )
     }
 

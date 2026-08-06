@@ -29,6 +29,7 @@ actor UploadManager {
     private let repository: any EventRepository
     private let service: any AnalyticsService
     private let batchSize: Int
+    private let policy: BackoffPolicy
     private let debugMode: Bool
 
     private var isUploading = false
@@ -37,11 +38,13 @@ actor UploadManager {
         repository: any EventRepository,
         service: any AnalyticsService,
         batchSize: Int,
+        policy: BackoffPolicy,
         debugMode: Bool
     ) {
         self.repository = repository
         self.service = service
         self.batchSize = batchSize
+        self.policy = policy
         self.debugMode = debugMode
     }
 
@@ -55,6 +58,11 @@ actor UploadManager {
         }
         isUploading = true
         defer { isUploading = false }
+
+        let now = Date()
+        // Move any failed events whose backoff has elapsed back to pending so
+        // this same run retries them.
+        await requeueDueFailures(now: now)
 
         let pending = (try? await repository.pending(limit: .max)) ?? []
         guard !pending.isEmpty else {
@@ -70,14 +78,30 @@ actor UploadManager {
 
         var outcome = UploadOutcome(batchCount: batches.count)
         for batch in batches {
-            outcome = await send(batch, into: outcome)
+            outcome = await send(batch, at: now, into: outcome)
         }
         return outcome
     }
 
+    // MARK: - Retry requeue
+
+    /// Moves `failed` events that are due (backoff elapsed, retries remaining)
+    /// back to `pending`. Events that have exhausted their retries stay
+    /// `failed` as a durable dead-letter record.
+    private func requeueDueFailures(now: Date) async {
+        let failed = (try? await repository.failedEvents()) ?? []
+        let due = failed
+            .filter { policy.isDue(retryCount: $0.retryCount, lastAttemptAt: $0.lastAttemptAt, now: now) }
+            .map(\.id)
+
+        guard !due.isEmpty else { return }
+        try? await repository.mark(due, as: .pending)
+        TrackLiteLog.debug("requeued \(due.count) failed event(s) for retry", enabled: debugMode)
+    }
+
     // MARK: - Single batch
 
-    private func send(_ batch: [TrackLiteEvent], into outcome: UploadOutcome) async -> UploadOutcome {
+    private func send(_ batch: [TrackLiteEvent], at now: Date, into outcome: UploadOutcome) async -> UploadOutcome {
         var outcome = outcome
         let ids = batch.map(\.id)
 
@@ -86,12 +110,12 @@ actor UploadManager {
 
         do {
             _ = try await service.upload(batch.map(EventMapper.dto(from:)))
-            try? await repository.mark(ids, as: .sent)          // sending → sent
+            try? await repository.mark(ids, as: .sent)              // sending → sent
             outcome.sent += ids.count
             TrackLiteLog.debug("batch of \(ids.count) accepted [sent]", enabled: debugMode)
         } catch {
-            try? await repository.mark(ids, as: .failed)        // sending → failed
-            try? await repository.incrementRetry(ids)           // arm the next retry
+            // sending → failed, retry counter incremented, attempt time recorded.
+            try? await repository.markFailed(ids, attemptedAt: now)
             outcome.failed += ids.count
             TrackLiteLog.debug("batch of \(ids.count) failed [failed]: \(error)", enabled: debugMode)
         }

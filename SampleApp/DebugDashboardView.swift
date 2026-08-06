@@ -48,7 +48,7 @@ struct DebugDashboardView: View {
 
     private var phaseBanner: some View {
         Label(
-            "Phase 3 · Flush uploads pending events in batches via the fake server (pending → sending → sent/failed). Live stats arrive in Phase 5.",
+            "Phase 4 · Failed uploads retry with exponential backoff; uploads pause offline and drain on reconnect; background flush runs via BGTaskScheduler. Live stats arrive in Phase 5.",
             systemImage: "info.circle"
         )
         .font(.footnote)

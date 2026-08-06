@@ -8,18 +8,18 @@ A production-inspired iOS **analytics SDK**, delivered as a local **Swift Packag
 
 ## Status
 
-Built in strict phases. **Phases 1–3 are complete.**
+Built in strict phases. **Phases 1–4 are complete.**
 
 | Phase | Focus | State |
 |------|-------|-------|
 | 1 | SDK foundation: package + sample app wiring, public API skeleton | ✅ Done |
 | 2 | Event storage layer (SwiftData + actor queue) | ✅ Done |
 | 3 | Analytics processing pipeline (batching, upload) | ✅ Done |
-| 4 | Retry + background upload | ⏳ Planned |
+| 4 | Retry + background upload | ✅ Done |
 | 5 | Debug dashboard + SDK features | ⏳ Planned |
 | 6 | Documentation & CI | ⏳ Planned |
 
-As of Phase 3, `track()` persists an event as `pending`, and `flush()` uploads pending events **in batches** through a protocol-based (fake) backend, moving each batch `pending → sending → sent` on success or `→ failed` (with the retry counter armed) on failure. Retry timing, background scheduling, and offline handling arrive in Phase 4 behind the same public API.
+As of Phase 4 the pipeline is resilient and autonomous: failed uploads **retry on an exponential backoff** (1 → 2 → 4 → 8 min, up to `maxRetryCount`, then dead-lettered), uploads are **suppressed while offline** and **drain on reconnect** (via a `NetworkMonitor`), and periodic uploads run in the background through **`BGTaskScheduler`**. Call `TrackLite.registerBackgroundUploads()` at launch to enable background flushing.
 
 ---
 
@@ -59,6 +59,7 @@ TrackLite/                      repo root (Xcode project)
 import TrackLite
 
 TrackLite.initialize(config: TrackLiteConfig(apiKey: "demo_key", debugMode: true))
+TrackLite.registerBackgroundUploads()   // optional: periodic background flush (iOS)
 TrackLite.setUserId("user_123")
 TrackLite.track(name: "screen_opened", properties: ["screen": "Home"])
 TrackLite.track(name: "button_clicked")
@@ -74,6 +75,7 @@ public struct TrackLiteConfig: Sendable {
     public var apiKey: String
     public var batchSize: Int          // default 20
     public var flushInterval: Duration // default .seconds(900)
+    public var maxRetryCount: Int      // default 5
     public var debugMode: Bool         // default false
 }
 
@@ -147,6 +149,7 @@ The durable event queue (added in Phase 2) uses **SwiftData** with the SDK's own
 - [`docs/PHASE_1_SUMMARY.md`](docs/PHASE_1_SUMMARY.md) — Phase 1 walkthrough and learning notes.
 - [`docs/PHASE_2_SUMMARY.md`](docs/PHASE_2_SUMMARY.md) — Phase 2: the event storage layer.
 - [`docs/PHASE_3_SUMMARY.md`](docs/PHASE_3_SUMMARY.md) — Phase 3: the analytics processing pipeline.
+- [`docs/PHASE_4_SUMMARY.md`](docs/PHASE_4_SUMMARY.md) — Phase 4: retry, offline handling, and background upload.
 
 Further design docs (`SDK_DESIGN.md`, `EVENT_PIPELINE.md`, `RETRY_STRATEGY.md`, `ARCHITECTURE.md`, testing and learning notes) are finalized in Phase 6.
 
