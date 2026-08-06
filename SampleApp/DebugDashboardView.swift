@@ -8,11 +8,11 @@
 import SwiftUI
 import TrackLite
 
-/// Placeholder debug dashboard for the TrackLite SDK.
+/// Debug dashboard for the TrackLite SDK.
 ///
-/// Phase 1 renders the full layout and wires every control to the public API,
-/// but the counts are placeholders — the SDK does not yet expose queryable
-/// statistics. Phase 5 replaces these zeros with real, live values.
+/// Everything shown here is read from the SDK's public `statistics()` surface,
+/// polled once a second. The demo controls drive `TrackLite.Debug` to force the
+/// network offline or change the fake server's failure rate.
 struct DebugDashboardView: View {
 
     @State private var model = DashboardModel()
@@ -23,12 +23,10 @@ struct DebugDashboardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    phaseBanner
-
+                    connectivityBanner
                     statsSection
-
                     identitySection
-
+                    demoControlsSection
                     demoEventsSection
                 }
                 .padding()
@@ -41,40 +39,45 @@ struct DebugDashboardView: View {
                     }
                 }
             }
+            .task { await model.pollStatistics() }
         }
     }
 
     // MARK: - Sections
 
-    private var phaseBanner: some View {
-        Label(
-            "Phase 4 · Failed uploads retry with exponential backoff; uploads pause offline and drain on reconnect; background flush runs via BGTaskScheduler. Live stats arrive in Phase 5.",
-            systemImage: "info.circle"
-        )
-        .font(.footnote)
-        .foregroundStyle(.secondary)
+    private var connectivityBanner: some View {
+        HStack {
+            Label(
+                model.stats.isOnline ? "Online" : "Offline",
+                systemImage: model.stats.isOnline ? "wifi" : "wifi.slash"
+            )
+            .foregroundStyle(model.stats.isOnline ? .green : .orange)
+            Spacer()
+            Text("Last upload \(lastUploadText)")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+        .font(.subheadline.weight(.medium))
         .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var statsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Event Queue").font(.headline)
-            LazyVGrid(columns: columns, spacing: 12) {
-                StatCard(title: "Total", value: model.totalTracked, tint: .blue)
-                StatCard(title: "Pending", value: 0, tint: .orange)
-                StatCard(title: "Sending", value: 0, tint: .purple)
-                StatCard(title: "Sent", value: 0, tint: .green)
-                StatCard(title: "Failed", value: 0, tint: .red)
-            }
             HStack {
-                Text("Last upload")
+                Text("Event Queue").font(.headline)
                 Spacer()
-                Text("—").foregroundStyle(.secondary)
+                Text("\(model.stats.total) total")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
-            .font(.subheadline)
-            .padding(.top, 4)
+            LazyVGrid(columns: columns, spacing: 12) {
+                StatCard(title: "Pending", value: model.stats.count(.pending), tint: .orange)
+                StatCard(title: "Sending", value: model.stats.count(.sending), tint: .purple)
+                StatCard(title: "Sent", value: model.stats.count(.sent), tint: .green)
+                StatCard(title: "Failed", value: model.stats.count(.failed), tint: .red)
+            }
         }
     }
 
@@ -84,7 +87,7 @@ struct DebugDashboardView: View {
             HStack {
                 Text("Current user")
                 Spacer()
-                Text(model.currentUserId ?? "anonymous")
+                Text(model.stats.currentUserId ?? "anonymous")
                     .foregroundStyle(.secondary)
                     .monospaced()
             }
@@ -95,6 +98,38 @@ struct DebugDashboardView: View {
                 Button("Clear user") { model.clearUser() }
                     .buttonStyle(.bordered)
             }
+        }
+    }
+
+    private var demoControlsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Demo Controls").font(.headline)
+
+            Toggle(isOn: Binding(
+                get: { model.simulatedOnline },
+                set: { model.setSimulatedOnline($0) }
+            )) {
+                Label("Network online", systemImage: "network")
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Label("Failure rate", systemImage: "exclamationmark.triangle")
+                    Spacer()
+                    Text(model.failureRate, format: .percent.precision(.fractionLength(0)))
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Slider(
+                    value: Binding(
+                        get: { model.failureRate },
+                        set: { model.setFailureRate($0) }
+                    ),
+                    in: 0...1,
+                    step: 0.1
+                )
+            }
+            .font(.subheadline)
         }
     }
 
@@ -122,6 +157,11 @@ struct DebugDashboardView: View {
         }
         .buttonStyle(.bordered)
     }
+
+    private var lastUploadText: String {
+        guard let date = model.stats.lastUploadAt else { return "—" }
+        return date.formatted(date: .omitted, time: .standard)
+    }
 }
 
 /// Compact metric tile used across the dashboard grid.
@@ -138,6 +178,7 @@ private struct StatCard: View {
             Text("\(value)")
                 .font(.title.bold())
                 .foregroundStyle(tint)
+                .contentTransition(.numericText())
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()

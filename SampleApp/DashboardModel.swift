@@ -11,42 +11,53 @@ import TrackLite
 
 /// View model backing the debug dashboard.
 ///
-/// It translates UI intents into TrackLite public-API calls. In Phase 1 the
-/// SDK is stubbed, so the only observable state is a local session counter;
-/// live queue statistics arrive from the SDK in Phase 5.
+/// It translates UI intents into TrackLite public-API calls and polls the
+/// SDK's `statistics()` surface so the dashboard reflects the real queue.
 @MainActor
 @Observable
 final class DashboardModel {
 
-    /// Events tracked since launch — local demo signal that the buttons work.
-    private(set) var totalTracked = 0
+    /// Latest snapshot from the SDK.
+    private(set) var stats = TrackLiteStatistics.empty
 
-    /// Mirror of the id we last handed to `TrackLite.setUserId`.
-    private(set) var currentUserId: String?
+    /// Demo control state (mirrors what we've pushed to the SDK).
+    var simulatedOnline = true
+    var failureRate: Double = 0.1
+
+    // MARK: - Refresh
+
+    /// Pulls the current statistics snapshot from the SDK.
+    func refresh() async {
+        stats = await TrackLite.statistics()
+    }
+
+    /// Polls `refresh()` on an interval until the surrounding task is cancelled.
+    func pollStatistics() async {
+        while !Task.isCancelled {
+            await refresh()
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
 
     // MARK: - Identity
 
     func setUser() {
         let id = "user_\(Int.random(in: 100...999))"
         TrackLite.setUserId(id)
-        currentUserId = id
     }
 
     func clearUser() {
         TrackLite.clearUser()
-        currentUserId = nil
     }
 
     // MARK: - Demo events
 
     func trackScreenOpened() {
         TrackLite.track(name: "screen_opened", properties: ["screen": "Dashboard"])
-        totalTracked += 1
     }
 
     func trackButtonClicked() {
         TrackLite.track(name: "button_clicked")
-        totalTracked += 1
     }
 
     func trackPurchase() {
@@ -54,12 +65,21 @@ final class DashboardModel {
             name: "purchase",
             properties: ["item": "pro_upgrade", "price": "9.99", "currency": "USD"]
         )
-        totalTracked += 1
     }
 
-    // MARK: - Upload
+    // MARK: - Upload + demo toggles
 
     func flush() {
         TrackLite.flush()
+    }
+
+    func setSimulatedOnline(_ online: Bool) {
+        simulatedOnline = online
+        TrackLite.Debug.setSimulatedOnline(online)
+    }
+
+    func setFailureRate(_ rate: Double) {
+        failureRate = rate
+        TrackLite.Debug.setFailureRate(rate)
     }
 }

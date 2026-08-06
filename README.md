@@ -8,7 +8,7 @@ A production-inspired iOS **analytics SDK**, delivered as a local **Swift Packag
 
 ## Status
 
-Built in strict phases. **Phases 1–4 are complete.**
+Built in strict phases. **Phases 1–5 are complete.**
 
 | Phase | Focus | State |
 |------|-------|-------|
@@ -16,10 +16,10 @@ Built in strict phases. **Phases 1–4 are complete.**
 | 2 | Event storage layer (SwiftData + actor queue) | ✅ Done |
 | 3 | Analytics processing pipeline (batching, upload) | ✅ Done |
 | 4 | Retry + background upload | ✅ Done |
-| 5 | Debug dashboard + SDK features | ⏳ Planned |
+| 5 | Debug dashboard + SDK features | ✅ Done |
 | 6 | Documentation & CI | ⏳ Planned |
 
-As of Phase 4 the pipeline is resilient and autonomous: failed uploads **retry on an exponential backoff** (1 → 2 → 4 → 8 min, up to `maxRetryCount`, then dead-lettered), uploads are **suppressed while offline** and **drain on reconnect** (via a `NetworkMonitor`), and periodic uploads run in the background through **`BGTaskScheduler`**. Call `TrackLite.registerBackgroundUploads()` at launch to enable background flushing.
+As of Phase 5 the SDK is observable: `TrackLite.statistics()` returns a live snapshot (per-status counts, current user, last upload time, connectivity), and the sample app's **debug dashboard** polls it once a second to show the real queue. A scoped `TrackLite.Debug` surface adds demo controls to force the network offline/online and change the fake backend's failure rate.
 
 ---
 
@@ -134,7 +134,7 @@ or from Xcode via the **TrackLite** package scheme.
 
 ## Sample app
 
-The sample app is a single **debug dashboard** that integrates the SDK: it initializes TrackLite at launch, sets/clears a user id, and fires demo `screen_opened`, `button_clicked`, and `purchase` events. In later phases the dashboard shows live queue statistics (pending / sending / sent / failed), the last upload time, and demo toggles for the fake network and failure rate.
+The sample app is a single **debug dashboard** that integrates the SDK: it initializes TrackLite at launch, sets/clears a user id, and fires demo `screen_opened`, `button_clicked`, and `purchase` events. It polls `TrackLite.statistics()` once a second to show live queue counts (pending / sending / sent / failed), the total, the current user, connectivity, and the last upload time — plus demo controls (via `TrackLite.Debug`) to force the network offline/online and change the fake backend's failure rate.
 
 ---
 
@@ -150,6 +150,7 @@ The durable event queue (added in Phase 2) uses **SwiftData** with the SDK's own
 - [`docs/PHASE_2_SUMMARY.md`](docs/PHASE_2_SUMMARY.md) — Phase 2: the event storage layer.
 - [`docs/PHASE_3_SUMMARY.md`](docs/PHASE_3_SUMMARY.md) — Phase 3: the analytics processing pipeline.
 - [`docs/PHASE_4_SUMMARY.md`](docs/PHASE_4_SUMMARY.md) — Phase 4: retry, offline handling, and background upload.
+- [`docs/PHASE_5_SUMMARY.md`](docs/PHASE_5_SUMMARY.md) — Phase 5: statistics surface and the debug dashboard.
 
 Further design docs (`SDK_DESIGN.md`, `EVENT_PIPELINE.md`, `RETRY_STRATEGY.md`, `ARCHITECTURE.md`, testing and learning notes) are finalized in Phase 6.
 

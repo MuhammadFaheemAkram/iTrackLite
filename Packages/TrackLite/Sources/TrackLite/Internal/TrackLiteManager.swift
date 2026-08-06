@@ -21,9 +21,16 @@ actor TrackLiteManager {
     private let monitor: any NetworkMonitor
     private var userId: String?
 
-    /// Optimistically assume online until the monitor says otherwise.
-    private var isOnline = true
+    /// Last value reported by the real network monitor.
+    private var pathOnline = true
+    /// Debug override forcing connectivity on/off; `nil` follows the monitor.
+    private var connectivityOverride: Bool?
+    /// The effective online state at the last reconcile (to detect reconnects).
+    private var lastEffectiveOnline = true
     private var monitorTask: Task<Void, Never>?
+
+    /// When the last upload run attempted a batch (for the dashboard).
+    private var lastUploadAt: Date?
 
     init(
         config: TrackLiteConfig,
@@ -104,12 +111,27 @@ actor TrackLiteManager {
         monitorTask = nil
     }
 
-    /// Applies a connectivity change. On a transition back to online, the
-    /// pending queue is drained immediately.
+    /// The connectivity the SDK is acting on (override wins over the monitor).
+    private var effectiveOnline: Bool { connectivityOverride ?? pathOnline }
+
+    /// Applies a real-monitor connectivity change.
     func setOnline(_ online: Bool) async {
-        let reconnected = online && !isOnline
-        isOnline = online
-        TrackLiteLog.debug("network \(online ? "online" : "offline")", enabled: config.debugMode)
+        pathOnline = online
+        await reconcileConnectivity()
+    }
+
+    /// Demo control: force online/offline (`nil` returns to the real monitor).
+    func setConnectivityOverride(_ value: Bool?) async {
+        connectivityOverride = value
+        await reconcileConnectivity()
+    }
+
+    /// Recomputes the effective connectivity and drains on a reconnect.
+    private func reconcileConnectivity() async {
+        let online = effectiveOnline
+        let reconnected = online && !lastEffectiveOnline
+        lastEffectiveOnline = online
+        TrackLiteLog.debug("connectivity \(online ? "online" : "offline")", enabled: config.debugMode)
         if reconnected {
             _ = await flush()
         }
@@ -123,14 +145,28 @@ actor TrackLiteManager {
     /// when connectivity returns.
     @discardableResult
     func flush() async -> UploadOutcome {
-        guard isOnline else {
+        guard effectiveOnline else {
             TrackLiteLog.debug("flush suppressed — offline", enabled: config.debugMode)
             return UploadOutcome(skipped: true)
         }
-        return await uploadManager.upload()
+        let outcome = await uploadManager.upload()
+        if !outcome.skipped, outcome.batchCount > 0 {
+            lastUploadAt = Date()
+        }
+        return outcome
     }
 
     // MARK: - Queue reads (dashboard / diagnostics)
+
+    /// A consistent snapshot of counts, identity, last upload, and connectivity.
+    func statistics() async -> TrackLiteStatistics {
+        TrackLiteStatistics(
+            counts: (try? await repository.counts()) ?? [:],
+            currentUserId: userId,
+            lastUploadAt: lastUploadAt,
+            isOnline: effectiveOnline
+        )
+    }
 
     func statusCounts() async -> [EventStatus: Int] {
         (try? await repository.counts()) ?? [:]

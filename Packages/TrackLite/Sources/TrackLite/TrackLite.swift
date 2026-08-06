@@ -33,6 +33,8 @@ public enum TrackLite {
 
     private struct Runtime {
         var manager: TrackLiteManager?
+        /// Concrete fake backend, retained so the demo can tune its failure rate.
+        var debugService: FakeAnalyticsService?
         var debugMode = false
         /// Cached flush interval (seconds) for background scheduling.
         var flushIntervalSeconds: TimeInterval = 900
@@ -61,6 +63,7 @@ public enum TrackLite {
             )
             state.withLock {
                 $0.manager = manager
+                $0.debugService = service
                 $0.debugMode = config.debugMode
                 $0.flushIntervalSeconds = config.flushInterval.timeInterval
                 $0.tail = nil
@@ -85,6 +88,7 @@ public enum TrackLite {
         state.withLock {
             $0.tail?.cancel()
             $0.manager = nil
+            $0.debugService = nil
             $0.tail = nil
             $0.debugMode = false
         }
@@ -141,6 +145,16 @@ public enum TrackLite {
         enqueue { _ = await $0.flush() }
     }
 
+    // MARK: - Statistics
+
+    /// A snapshot of queue counts, current user, last upload time, and
+    /// connectivity — the read model behind the debug dashboard. Returns an
+    /// empty snapshot before `initialize`.
+    public static func statistics() async -> TrackLiteStatistics {
+        guard let manager = state.withLock({ $0.manager }) else { return .empty }
+        return await manager.statistics()
+    }
+
     // MARK: - Serial dispatch
 
     /// Forwards an operation to the manager, chaining it after any previously
@@ -155,6 +169,30 @@ public enum TrackLite {
                 await previous?.value
                 await operation(manager)
             }
+        }
+    }
+}
+
+// MARK: - Debug controls
+
+extension TrackLite {
+
+    /// Demo/debug controls for exercising the SDK against its fake backend.
+    ///
+    /// These exist to drive the sample app's debug dashboard — forcing the
+    /// network offline or cranking the failure rate to watch retries — and are
+    /// not part of the everyday integration surface.
+    public enum Debug {
+
+        /// Forces the SDK's connectivity on or off, overriding the real monitor.
+        public static func setSimulatedOnline(_ online: Bool) {
+            enqueue { await $0.setConnectivityOverride(online) }
+        }
+
+        /// Sets the fake backend's failure probability (`0...1`).
+        public static func setFailureRate(_ rate: Double) {
+            guard let service = state.withLock({ $0.debugService }) else { return }
+            Task { await service.setFailureRate(rate) }
         }
     }
 }
