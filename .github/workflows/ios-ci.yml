@@ -1,0 +1,51 @@
+name: iOS CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      # The SDK is a standalone local Swift Package — build and test it directly.
+      - name: Build & test the TrackLite package
+        working-directory: Packages/TrackLite
+        run: |
+          swift build
+          swift test
+
+      # Verify the sample app integrates the package and compiles for a simulator.
+      # A generic destination avoids depending on a specific installed device.
+      - name: Build the sample app
+        run: |
+          xcodebuild build \
+            -project TrackLite.xcodeproj \
+            -scheme SampleApp \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO
+
+      # Optional: run the package tests through xcodebuild on a concrete
+      # simulator (uncomment and pin to a device your runner image provides).
+      # - name: Test the package on a simulator
+      #   run: |
+      #     xcodebuild test \
+      #       -project TrackLite.xcodeproj \
+      #       -scheme TrackLite \
+      #       -destination 'platform=iOS Simulator,name=iPhone 16'

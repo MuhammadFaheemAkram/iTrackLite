@@ -8,7 +8,7 @@ A production-inspired iOS **analytics SDK**, delivered as a local **Swift Packag
 
 ## Status
 
-Built in strict phases. **Phases 1–5 are complete.**
+Built in strict phases. **All six phases are complete.**
 
 | Phase | Focus | State |
 |------|-------|-------|
@@ -17,9 +17,9 @@ Built in strict phases. **Phases 1–5 are complete.**
 | 3 | Analytics processing pipeline (batching, upload) | ✅ Done |
 | 4 | Retry + background upload | ✅ Done |
 | 5 | Debug dashboard + SDK features | ✅ Done |
-| 6 | Documentation & CI | ⏳ Planned |
+| 6 | Documentation & CI | ✅ Done |
 
-As of Phase 5 the SDK is observable: `TrackLite.statistics()` returns a live snapshot (per-status counts, current user, last upload time, connectivity), and the sample app's **debug dashboard** polls it once a second to show the real queue. A scoped `TrackLite.Debug` surface adds demo controls to force the network offline/online and change the fake backend's failure rate.
+The SDK persists every `track()` to a durable SwiftData queue, uploads in batches through a protocol-based (fake) backend, retries failures on an exponential backoff, suppresses uploads while offline and drains on reconnect, runs periodic background flushes via `BGTaskScheduler`, and exposes a live `statistics()` surface that the sample app's debug dashboard renders.
 
 ---
 
@@ -144,15 +144,32 @@ The durable event queue (added in Phase 2) uses **SwiftData** with the SDK's own
 
 ---
 
+## Screenshots
+
+The sample app's debug dashboard, reading the SDK's live `statistics()` surface. More in [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md).
+
+<p>
+  <img src="docs/screenshots/dashboard-queue.png" alt="Dashboard with pending and sent events" width="260">
+  <img src="docs/screenshots/dashboard-sent.png" alt="Dashboard after flush" width="260">
+  <img src="docs/screenshots/dashboard-controls.png" alt="Demo controls" width="260">
+</p>
+
 ## Documentation
 
-- [`docs/PHASE_1_SUMMARY.md`](docs/PHASE_1_SUMMARY.md) — Phase 1 walkthrough and learning notes.
-- [`docs/PHASE_2_SUMMARY.md`](docs/PHASE_2_SUMMARY.md) — Phase 2: the event storage layer.
-- [`docs/PHASE_3_SUMMARY.md`](docs/PHASE_3_SUMMARY.md) — Phase 3: the analytics processing pipeline.
-- [`docs/PHASE_4_SUMMARY.md`](docs/PHASE_4_SUMMARY.md) — Phase 4: retry, offline handling, and background upload.
-- [`docs/PHASE_5_SUMMARY.md`](docs/PHASE_5_SUMMARY.md) — Phase 5: statistics surface and the debug dashboard.
+**Design**
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — layers, concurrency model, data flow.
+- [`docs/SDK_DESIGN.md`](docs/SDK_DESIGN.md) — public-API rationale and principles.
+- [`docs/EVENT_PIPELINE.md`](docs/EVENT_PIPELINE.md) — the event lifecycle and status machine.
+- [`docs/RETRY_STRATEGY.md`](docs/RETRY_STRATEGY.md) — exponential backoff and dead-lettering.
 
-Further design docs (`SDK_DESIGN.md`, `EVENT_PIPELINE.md`, `RETRY_STRATEGY.md`, `ARCHITECTURE.md`, testing and learning notes) are finalized in Phase 6.
+**Reference**
+- [`docs/TESTING.md`](docs/TESTING.md) — how the suite is structured and run.
+- [`docs/LEARNING_NOTES.md`](docs/LEARNING_NOTES.md) — every concept the project demonstrates.
+- [`docs/INTERVIEW_NOTES.md`](docs/INTERVIEW_NOTES.md) — Q&A grounded in the code.
+- [`docs/ROADMAP.md`](docs/ROADMAP.md) · [`docs/SCREENSHOTS.md`](docs/SCREENSHOTS.md) · [`CHANGELOG.md`](CHANGELOG.md)
+
+**Phase walkthroughs**
+- [Phase 1](docs/PHASE_1_SUMMARY.md) · [Phase 2](docs/PHASE_2_SUMMARY.md) · [Phase 3](docs/PHASE_3_SUMMARY.md) · [Phase 4](docs/PHASE_4_SUMMARY.md) · [Phase 5](docs/PHASE_5_SUMMARY.md) · [Phase 6](docs/PHASE_6_SUMMARY.md)
 
 ---
 
@@ -162,6 +179,10 @@ See the phase table above. Highlights still to come: durable SwiftData queue, ba
 
 ---
 
+## Contributing
+
+Contributions are welcome — see [`CONTRIBUTING.md`](CONTRIBUTING.md), the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md), and the security policy in [`SECURITY.md`](SECURITY.md). CI (build + test the package, build the sample) runs on every push and PR via [`.github/workflows/ios-ci.yml`](.github/workflows/ios-ci.yml).
+
 ## License
 
-MIT (added in the documentation phase).
+Released under the [MIT License](LICENSE). © 2026 BitFuse (Faheem Akram).
